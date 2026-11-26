@@ -7,7 +7,12 @@
 <meta name="theme-color" content="#1b2d52">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="معمل الذكاء">
+<meta name="apple-mobile-web-app-title" content="مشكاة AI">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="preload" as="video" href="welcome.mp4" type="video/mp4">
 
 <!-- مكتبة تصدير PDF -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -52,6 +57,12 @@
     100%{transform:translateZ(650px) rotateX(-12deg) scale(1.9);opacity:0;}}
   .wv-skip{margin-top:22px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.3);padding:10px 26px;border-radius:24px;font-size:1rem;cursor:pointer;}
   #welcomeOverlay.hidden { opacity: 0; visibility: hidden; }
+  .wv-loading{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#fff;font-size:1.1rem;background:rgba(0,0,0,.45);z-index:2;}
+  .wv-card.loading .wv-loading{display:flex;}
+  /* أخف على الجوال أثناء التشغيل: بدون تمويه خلفية وبدون ظل ثقيل */
+  #welcomeOverlay.playing{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(20,34,64,.98);}
+  #welcomeOverlay.playing .wv-card{box-shadow:0 0 24px rgba(251,191,36,.3);}
+  #welcomeOverlay.playing .wv-card.emerge{will-change:transform,opacity;}
   .welcome-title { font-size: 2rem; color: var(--accent); margin-bottom: 10px; text-shadow: 0 0 20px rgba(56,189,248,0.5); }
   .welcome-subtitle { font-size: 1.1rem; color: #fff; margin-bottom: 30px; }
   .enter-btn {
@@ -419,7 +430,8 @@
   </div>
   <div class="wv-stage">
     <div class="wv-card" id="wvCard">
-      <video id="wvVideo" src="welcome.mp4" playsinline webkit-playsinline preload="auto"></video>
+      <video id="wvVideo" src="welcome.mp4" poster="welcome-poster.jpg" playsinline webkit-playsinline preload="auto"></video>
+      <div class="wv-loading" id="wvLoading">جاري التحميل…</div>
     </div>
     <button class="wv-skip" onclick="endWelcomeVideo()">تخطي ⏭</button>
   </div>
@@ -798,15 +810,34 @@ function playWelcomeAudio() {
   welcomeAudioObj.play().catch(e => { console.log("المتصفح منع التشغيل التلقائي."); });
 }
 
+(function(){ try{ var pv=document.getElementById('wvVideo'); pv.load(); }catch(e){} })();
 function startWelcomeVideo() {
   initAudio();
   const ov=document.getElementById('welcomeOverlay'), card=document.getElementById('wvCard'), v=document.getElementById('wvVideo');
   ov.classList.add('playing');
-  card.classList.add('emerge');
-  v.currentTime=0; v.muted=false; v.volume=1;
+  v.muted=false; v.volume=1;
   v.onended=endWelcomeVideo;
   v.onerror=function(){ enterApp(true); };
-  const pr=v.play(); if(pr&&pr.catch) pr.catch(function(){ enterApp(true); });
+  // نبدأ الفيديو مرة واحدة فقط بعد أن يكفي التحميل، ثم نشغّل حركة الظهور، ثم الصوت
+  let started=false;
+  function go(){
+    if(started) return; started=true;
+    card.classList.remove('loading');
+    try{ v.currentTime=0; }catch(e){}
+    card.classList.add('emerge');
+    setTimeout(function(){
+      const pr=v.play(); if(pr&&pr.catch) pr.catch(function(){ enterApp(true); });
+    }, 1000);
+  }
+  if(v.readyState>=4){ go(); }
+  else{
+    card.style.opacity=1; card.style.transform='none';
+    card.classList.add('loading');
+    v.addEventListener('canplaythrough', function(){ card.style.opacity=''; card.style.transform=''; go(); },{once:true});
+    v.load();
+    // لو الشبكة بطيئة جدًا: ننتظر حتى 10 ثوانٍ ثم نكمل بما توفر
+    setTimeout(function(){ if(!started){ card.style.opacity=''; card.style.transform=''; if(v.readyState>=3) go(); else { enterApp(true); } } }, 10000);
+  }
 }
 let wvEnding=false;
 function endWelcomeVideo() {
@@ -833,14 +864,6 @@ function getArabicMaleVoice() {
 }
 
 /* ========== تثبيت PWA ========== */
-const manifestData = {
-  name: "معمل الذكاء الاصطناعي", short_name: "معمل AI", start_url: ".", display: "standalone",
-  background_color: "#1b2d52", theme_color: "#1b2d52",
-  icons: [{ src: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48Y2lyY2xlIGN4PSI1MCIgY3k9IjUwIiByPSI0NSIgZmlsbD0iIzM4YmRmOCIvPjx0ZXh0IHg9IjUwIiB5PSI2NSIgZm9udC1zaXplPSI1MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiI+QUk8L3RleHQ+PC9zdmc+", sizes: "192x192", type: "image/svg+xml" }]
-};
-const manifestBlob = new Blob([JSON.stringify(manifestData)], {type: 'application/json'});
-document.head.insertAdjacentHTML('beforeend', `<link rel="manifest" href="${URL.createObjectURL(manifestBlob)}">`);
-
 let deferredPrompt;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
 
