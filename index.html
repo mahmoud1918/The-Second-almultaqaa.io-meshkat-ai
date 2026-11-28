@@ -1136,19 +1136,30 @@ function getArabicMaleVoice() {
 }
 
 /* ========== تثبيت PWA ========== */
-let deferredPrompt;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
+let deferredPrompt=null;
+const isStandalone=()=>window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
+const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+window.addEventListener('beforeinstallprompt',(e)=>{e.preventDefault();deferredPrompt=e;});
+window.addEventListener('appinstalled',()=>{deferredPrompt=null;const b=document.getElementById('pwaInstallBtn');if(b)b.style.display='none';});
+if(isStandalone()){window.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('pwaInstallBtn');if(b)b.style.display='none';});}
+if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 
 async function installPWA() {
   playClickSound();
+  if (isStandalone()) { alert("التطبيق مفتوح حاليًا كتطبيق مثبّت."); return; }
   if (deferredPrompt) {
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') document.getElementById('pwaInstallBtn').style.display = 'none';
-    deferredPrompt = null;
-  } else {
-    alert("💡 للتثبيت على الجوال:\n\n1. اضغط على خيارات المتصفح (⋮) أو (مشاركة).\n2. اختر 'تثبيت التطبيق' أو 'إضافة إلى الشاشة الرئيسية'.");
+    const p=deferredPrompt; deferredPrompt=null;
+    p.prompt();
+    try{ const { outcome } = await p.userChoice;
+      if (outcome === 'accepted') document.getElementById('pwaInstallBtn').style.display = 'none';
+    }catch(e){}
+    return;
   }
+  if (isIOS()) {
+    alert("💡 للتثبيت على الآيفون/الآيباد:\n\n1. افتح الموقع في متصفح Safari.\n2. اضغط زر المشاركة (⬆️).\n3. اختر 'إضافة إلى الشاشة الرئيسية'.");
+    return;
+  }
+  alert("💡 للتثبيت:\n\n• أندرويد: اضغط ⋮ ثم 'تثبيت التطبيق' أو 'إضافة إلى الشاشة الرئيسية'.\n• الكمبيوتر (Chrome/Edge): اضغط أيقونة التثبيت في شريط العنوان أو القائمة ⋮ ثم 'تثبيت'.\n\nإذا كان مثبتًا من قبل، احذف التطبيق القديم من جهازك ثم افتح الموقع وجرّب مرة أخرى.");
 }
 
 /* ========== الصفوف ========== */
